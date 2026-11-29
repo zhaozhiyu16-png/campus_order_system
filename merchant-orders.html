@@ -34,7 +34,7 @@ button{border:1px solid var(--line);background:white;border-radius:10px;padding:
 <button class="tab active" data-filter="全部">全部</button><button class="tab" data-filter="待接單">待接單</button><button class="tab" data-filter="製作中">製作中</button><button class="tab" data-filter="可取餐">可取餐</button><button class="tab" data-filter="已取消">已取消</button>
 </div><input id="search" placeholder="搜尋學號或訂單編號"></div>
 <div id="orders"></div>
-<p class="note">目前是前端展示版本，使用範例訂單資料。尚未連接後端資料庫，因此不會讀取 checkout 真正送出的訂單。</p>
+<p class="note">訂單資料即時同步自後端資料庫，點選非「已取消」訂單可查看明細並更新製作進度。</p>
 </section>
 <section id="detailView"><button class="back" id="back">← 返回訂單列表</button><div class="detail" id="detail"></div></section>
 </main>
@@ -63,7 +63,6 @@ function safe(s) {
   }[c]));
 }
 
-// 將後端資料轉換成網頁需要的格式
 function normalizeOrders(result) {
   const list = Array.isArray(result)
     ? result
@@ -73,7 +72,6 @@ function normalizeOrders(result) {
     const items = order.items ?? order.order_items ?? [];
 
     return {
-      // 顯示用訂單編號
       id: String(
         order.order_number ??
         order.orderNumber ??
@@ -81,23 +79,18 @@ function normalizeOrders(result) {
         order.id ??
         ""
       ),
-
-      // 真正用來 PATCH 的資料庫主鍵
       orderId: Number(order.order_id ?? order.id),
-
       studentId: String(
         order.student_id ??
         order.studentId ??
         ""
       ),
-
       studentName: String(
         order.customer_name ??
         order.student_name ??
         order.studentName ??
         ""
       ),
-
       items: items.map(item => ({
         name: String(
           item.name ??
@@ -111,15 +104,12 @@ function normalizeOrders(result) {
           0
         )
       })),
-
       total: Number(
         order.total_price ??
         order.total ??
         0
       ),
-
       status: order.status ?? "待接單",
-
       time: order.created_at ??
         order.createdAt ??
         "未提供"
@@ -127,7 +117,6 @@ function normalizeOrders(result) {
   });
 }
 
-// 從後端 shop.db 取得訂單
 async function syncOrders() {
   try {
     const response = await fetch(`${API_BASE}/orders`);
@@ -137,11 +126,8 @@ async function syncOrders() {
     }
 
     const result = await response.json();
-
     orders = normalizeOrders(result);
-
     render();
-
   } catch (error) {
     console.error(error);
     $("orders").innerHTML =
@@ -151,15 +137,9 @@ async function syncOrders() {
 
 function counts() {
   $("allCount").textContent = orders.length;
-
-  $("pendingCount").textContent =
-    orders.filter(o => o.status === "待接單").length;
-
-  $("processingCount").textContent =
-    orders.filter(o => o.status === "製作中").length;
-
-  $("readyCount").textContent =
-    orders.filter(o => o.status === "可取餐").length;
+  $("pendingCount").textContent = orders.filter(o => o.status === "待接單").length;
+  $("processingCount").textContent = orders.filter(o => o.status === "製作中").length;
+  $("readyCount").textContent = orders.filter(o => o.status === "可取餐").length;
 }
 
 function render() {
@@ -213,7 +193,7 @@ function render() {
   });
 }
 
-function open(id) {
+function open(id, notice = "") {
   const o = orders.find(x => x.id === id);
 
   if (!o || o.status === "已取消") return;
@@ -271,27 +251,21 @@ function open(id) {
       <button class="action blue" id="toReady">設為可取餐</button>
     </div>
 
-    <div class="note">
-      訂單狀態會更新至後端資料庫，重新整理後仍會保留。
+    <div class="note" id="detailNote">
+      ${safe(notice || "訂單狀態會更新至後端資料庫，重新整理後仍會保留。")}
     </div>
   `;
 
   $("toProcessing").disabled = o.status === "製作中";
   $("toReady").disabled = o.status === "可取餐";
 
-  $("toProcessing").classList.toggle(
-    "selected", o.status === "製作中"
-  );
-
-  $("toReady").classList.toggle(
-    "selected", o.status === "可取餐"
-  );
+  $("toProcessing").classList.toggle("selected", o.status === "製作中");
+  $("toReady").classList.toggle("selected", o.status === "可取餐");
 
   $("toProcessing").onclick = () => change(id, "製作中");
   $("toReady").onclick = () => change(id, "可取餐");
 }
 
-// 更新後端資料庫
 async function change(id, status) {
   const o = orders.find(x => x.id === id);
 
@@ -318,33 +292,29 @@ async function change(id, status) {
 
     if (!response.ok) {
       const message = await response.text();
-      throw new Error(
-        `更新失敗：HTTP ${response.status}\n${message}`
-      );
+      throw new Error(`更新失敗：HTTP ${response.status}\n${message}`);
     }
 
-    // PATCH 成功後，再重新讀取資料庫
     await syncOrders();
 
-    // 重新取得更新後的訂單資料
     const updated = orders.find(x => x.orderId === o.orderId);
 
     if (updated) {
-      open(updated.id);
+      open(updated.id, `狀態已更新為「${status}」，並已同步至後端資料庫。`);
     } else {
       $("detailView").style.display = "none";
       $("listView").style.display = "block";
     }
-
-    alert("訂單狀態已更新，並已重新讀取後端資料！");
-
   } catch (error) {
     console.error(error);
-    alert("更新訂單失敗：" + error.message);
+    if ($("detailNote")) {
+      $("detailNote").textContent = "更新訂單失敗：" + error.message;
+    } else {
+      alert("更新訂單失敗：" + error.message);
+    }
   }
 }
 
-// 分類篩選
 $("tabs").onclick = e => {
   const b = e.target.closest("[data-filter]");
   if (!b) return;
@@ -358,20 +328,15 @@ $("tabs").onclick = e => {
   render();
 };
 
-// 搜尋
 $("search").oninput = render;
-
-// 重新整理：重新讀取後端，不讀 localStorage
 $("refresh").onclick = syncOrders;
 
-// 返回列表
 $("back").onclick = () => {
   $("detailView").style.display = "none";
   $("listView").style.display = "block";
   render();
 };
 
-// 網頁開啟時讀取資料庫
 syncOrders();
 </script>
 </body>
