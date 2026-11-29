@@ -87,53 +87,69 @@
 
     let currentOrder = null;
 
+    function renderOrderDetail(order) {
+      const oid = order.order_id ?? order.id;
+      const statusText = order.status || "待接單";
+      const itemsHtml = (order.items || []).map(item => `
+        <div class="d-flex justify-content-between py-1">
+          <span>${item.name} × ${item.quantity}</span>
+          <span>$${Number(item.price) * Number(item.quantity)}</span>
+        </div>
+      `).join("");
+
+      orderInfo.innerHTML = `
+        <div>
+          <div class="text-secondary small">訂單編號</div>
+          <strong>#${oid}</strong>
+        </div>
+        <div class="mt-2">
+          <div class="text-secondary small">學生資訊</div>
+          <strong>${order.student_name || order.customer_name || "未提供"}（${order.student_id || "未提供"}）</strong>
+        </div>
+        <div class="mt-2">
+          <div class="text-secondary small">目前狀態</div>
+          <strong>${statusText}</strong>
+        </div>
+        <hr>
+        <h6>餐點內容</h6>
+        ${itemsHtml || '<div class="text-secondary small">無明細資料</div>'}
+        <hr>
+        <div class="d-flex justify-content-between fw-bold">
+          <span>訂單總額</span>
+          <span>$${Number(order.total_price || 0).toLocaleString("zh-TW")}</span>
+        </div>
+      `;
+    }
+
     async function loadOrder() {
-      const rawId = orderIdInput.value.trim();
+      const rawId = orderIdInput.value.replace(/^#/, "").trim();
       if (!rawId) {
+        currentOrder = null;
         orderInfo.innerHTML = '<div class="text-secondary">請輸入訂單編號。</div>';
         return;
       }
 
       try {
-        const response = await fetch(`${API_BASE}/orders/${encodeURIComponent(rawId)}`);
+        const response = await fetch(`${API_BASE}/orders`);
         const result = await response.json();
 
         if (!response.ok) {
           currentOrder = null;
-          orderInfo.innerHTML = `<div class="text-danger">${result.detail || "找不到這筆訂單，請確認訂單編號。"}</div>`;
+          orderInfo.innerHTML = `<div class="text-danger">${result.detail || "查詢訂單失敗，請稍後再試。"}</div>`;
           return;
         }
 
-        currentOrder = result.data;
-        const itemsHtml = (currentOrder.items || []).map(item => `
-          <div class="d-flex justify-content-between py-1">
-            <span>${item.name} × ${item.quantity}</span>
-            <span>$${Number(item.price) * Number(item.quantity)}</span>
-          </div>
-        `).join("");
+        const orders = Array.isArray(result) ? result : (result.orders || result.data || []);
+        const matched = orders.find(o => String(o.order_id ?? o.id) === rawId);
 
-        orderInfo.innerHTML = `
-          <div>
-            <div class="text-secondary small">訂單編號</div>
-            <strong>#${currentOrder.id}</strong>
-          </div>
-          <div class="mt-2">
-            <div class="text-secondary small">學生資訊</div>
-            <strong>${currentOrder.student_name || "未提供"}（${currentOrder.student_id || "未提供"}）</strong>
-          </div>
-          <div class="mt-2">
-            <div class="text-secondary small">目前狀態</div>
-            <strong>${currentOrder.status || "待接單"}</strong>
-          </div>
-          <hr>
-          <h6>餐點內容</h6>
-          ${itemsHtml || '<div class="text-secondary small">無明細資料</div>'}
-          <hr>
-          <div class="d-flex justify-content-between fw-bold">
-            <span>訂單總額</span>
-            <span>$${Number(currentOrder.total_price || 0).toLocaleString("zh-TW")}</span>
-          </div>
-        `;
+        if (!matched) {
+          currentOrder = null;
+          orderInfo.innerHTML = '<div class="text-danger">Not Found：找不到這筆訂單，請確認訂單編號。</div>';
+          return;
+        }
+
+        currentOrder = matched;
+        renderOrderDetail(matched);
       } catch (error) {
         currentOrder = null;
         orderInfo.innerHTML = `<div class="text-danger">查詢訂單時發生錯誤：${error.message}</div>`;
@@ -144,7 +160,7 @@
 
     const params = new URLSearchParams(location.search);
     if (params.get("orderId")) {
-      orderIdInput.value = params.get("orderId");
+      orderIdInput.value = params.get("orderId").replace(/^#/, "");
       loadOrder();
     }
 
@@ -159,22 +175,24 @@
     });
 
     document.getElementById("confirmCancelBtn").addEventListener("click", async () => {
-      const targetId = orderIdInput.value.trim();
+      const targetId = currentOrder ? (currentOrder.order_id ?? currentOrder.id) : orderIdInput.value.replace(/^#/, "").trim();
       confirmModal.hide();
 
       try {
-        const response = await fetch(`${API_BASE}/orders/${encodeURIComponent(targetId)}`, {
-          method: "DELETE"
+        const response = await fetch(`${API_BASE}/orders/${encodeURIComponent(targetId)}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "已取消" })
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
 
         if (!response.ok) {
           throw new Error(result.detail || "取消訂單失敗");
         }
 
         currentOrder = null;
-        orderInfo.innerHTML = '<div class="text-secondary">此筆訂單已取消並從系統移除。</div>';
-        message.innerHTML = `<div class="alert alert-success">${result.message || "訂單已成功取消。"}</div>`;
+        orderInfo.innerHTML = `<div class="text-secondary">訂單 #${targetId} 已更新為「已取消」。</div>`;
+        message.innerHTML = `<div class="alert alert-success">${result.message || "訂單已成功取消（狀態：已取消）。"}</div>`;
       } catch (error) {
         message.innerHTML = `<div class="alert alert-danger">${error.message}</div>`;
       }

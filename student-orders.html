@@ -73,16 +73,6 @@
     const studentInput = document.getElementById("studentId");
     const refreshBtn = document.getElementById("refreshBtn");
 
-    function getOrderStatus(order) {
-  // 優先顯示商家手動修改的狀態
-  if (order.status) {
-    return order.status;
-  }
-
-  // 沒有狀態資料時，預設為待接單
-  return "待接單";
-}
-
     function statusClass(status) {
       if (status === "待接單" || status === "製作中") return "status-making";
       if (status === "可取餐") return "status-ready";
@@ -102,7 +92,9 @@
           throw new Error(data.detail || "查詢訂單失敗");
         }
 
-        const myOrders = data.orders || [];
+        const rawList = Array.isArray(data) ? data : (data.orders || data.data || []);
+        const myOrders = rawList.filter(o => String(o.student_id ?? "") === cleanedId);
+
         count.textContent = `查詢結果：${myOrders.length} 筆`;
         list.innerHTML = "";
 
@@ -112,6 +104,8 @@
         }
 
         myOrders.forEach(order => {
+          const orderId = order.id ?? order.order_id;
+          const studentName = order.student_name ?? order.customer_name ?? "未提供";
           const orderElement = document.createElement("div");
           orderElement.className = "order-card";
           const statusText = order.status || "待接單";
@@ -121,10 +115,10 @@
 
           orderElement.innerHTML = `
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <h3 class="h5 fw-bold mb-0">訂單編號：#${order.id}</h3>
+              <h3 class="h5 fw-bold mb-0">訂單編號：#${orderId}</h3>
               <span class="status ${statusClass(statusText)}">${statusText}</span>
             </div>
-            <p class="mb-1">學生姓名：${order.student_name || "未提供"}｜學號：${order.student_id || cleanedId}</p>
+            <p class="mb-1">學生姓名：${studentName}｜學號：${order.student_id || cleanedId}</p>
             <p class="mb-1">預計取餐：${order.pickup_time || "儘快取餐"}｜下單時間：${order.created_at || "未提供"}</p>
             ${order.note ? `<p class="mb-2 text-secondary">備註：${order.note}</p>` : ""}
             <h4 class="h6 fw-bold mt-3">餐點內容</h4>
@@ -133,7 +127,7 @@
             </ul>
             <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-2">
               <strong>總金額：$${Number(order.total_price || 0).toLocaleString("zh-TW")}</strong>
-              <button type="button" class="btn btn-sm btn-outline-danger" onclick="cancelOrder(${order.id}, '${cleanedId}')">取消此訂單</button>
+              <a class="btn btn-sm btn-outline-danger" href="cancel-order.html?orderId=${encodeURIComponent(orderId)}">取消此訂單</a>
             </div>
           `;
           list.appendChild(orderElement);
@@ -156,14 +150,7 @@
       const studentId = studentInput.value.trim();
       if (studentId) fetchAndRenderOrders(studentId);
     });
-   } catch (error) {
-        count.textContent = "查詢失敗";
-        list.innerHTML = `<div class="alert alert-danger">${error.message}</div>`;
-      }
-    }
-    // 👉 在這裡貼上整段 async function cancelOrder(orderId, studentId) { ... }
 
-    form.addEventListener("submit", event => {
     const savedStudentId = sessionStorage.getItem("studentId");
     if (savedStudentId) {
       studentInput.value = savedStudentId;
