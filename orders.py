@@ -35,7 +35,7 @@ def ensure_orders_table(conn: sqlite3.Connection):
         )
     """)
 
-    python -m uvicorn main:app --reloadcursor.execute("""
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS order_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id INTEGER NOT NULL,
