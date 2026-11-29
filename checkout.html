@@ -247,6 +247,21 @@
       sessionStorage.setItem("cart", JSON.stringify(cartItems));
     }
 
+    function formatErrorDetail(detail) {
+      if (!detail) return "";
+      if (typeof detail === "string") return detail;
+      if (Array.isArray(detail)) {
+        return detail
+          .map(err => {
+            if (typeof err === "string") return err;
+            const field = Array.isArray(err.loc) ? err.loc.join(".") : "";
+            return field ? `${field}: ${err.msg || ""}` : (err.msg || JSON.stringify(err));
+          })
+          .join("；");
+      }
+      return JSON.stringify(detail);
+    }
+
     function renderCart() {
       cartList.innerHTML = "";
 
@@ -316,6 +331,10 @@
 
       const studentId = document.getElementById("student-id").value.trim();
       const studentName = document.getElementById("student-name").value.trim();
+      const subtotal = cartItems.reduce(
+        (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0),
+        0
+      );
 
       const orderData = {
         student_id: studentId,
@@ -338,12 +357,16 @@
           body: JSON.stringify(orderData)
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(result.detail || result.message || "訂單送出失敗");
+          const msg = formatErrorDetail(result.detail) || result.message || "訂單送出失敗";
+          throw new Error(msg);
         }
 
-        const createdOrderId = result.data?.order_id ?? "";
+        const payload = result.data ?? result;
+        const createdOrderId = payload.order_id ?? payload.id ?? "";
+        const finalTotal = payload.total_price ?? payload.total ?? subtotal;
+
         sessionStorage.setItem("studentId", studentId);
         cartItems = [];
         syncCartStorage();
@@ -353,7 +376,7 @@
         document.getElementById("result-icon").textContent = "✅";
         document.getElementById("result-title").textContent = "訂單已送出！";
         document.getElementById("result-message").textContent =
-          `總金額 ${formatPrice(result.data?.total_price)}，已成功寫入後端資料庫。`;
+          `總金額 ${formatPrice(finalTotal)}，已成功寫入後端資料庫。`;
 
         const modal = new bootstrap.Modal(document.getElementById("result-modal"));
         modal.show();
@@ -361,7 +384,7 @@
         document.getElementById("order-number").textContent = "—";
         document.getElementById("result-icon").textContent = "⚠️";
         document.getElementById("result-title").textContent = "訂單送出失敗";
-        document.getElementById("result-message").textContent = error.message;
+        document.getElementById("result-message").textContent = error.message || "訂單送出失敗";
 
         const modal = new bootstrap.Modal(document.getElementById("result-modal"));
         modal.show();
