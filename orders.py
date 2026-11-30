@@ -1,25 +1,39 @@
 # --- 3. POST 路由：送出訂單與購物車結帳 ---
 from datetime import datetime
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
 from typing import List, Literal, Optional
 import sqlite3
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field, field_validator
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
+
+
 class CartItem(BaseModel):
-    item_id: int
-    quantity: int
+    item_id: int = Field(..., gt=0)
+    quantity: int = Field(..., ge=1)
+
 
 class OrderRequest(BaseModel):
-    student_id: str          # 👈 新增：學號欄位
-    customer_name: str       # 👈 新增：姓名欄位
-    items: List[CartItem]
+    student_id: str = Field(..., min_length=1)
+    customer_name: str = Field(..., min_length=1)
+    items: List[CartItem] = Field(..., min_length=1)
+
+    @field_validator("student_id", "customer_name")
+    @classmethod
+    def validate_non_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("不可為空白")
+        return cleaned
+
 
 AllowedOrderStatus = Literal["製作中", "可取餐", "已取消"]
+
 
 class OrderStatusUpdate(BaseModel):
     status: AllowedOrderStatus
     estimated_completion_time: Optional[str] = None
+
 
 def ensure_orders_table(conn: sqlite3.Connection):
     cursor = conn.cursor()
@@ -44,7 +58,7 @@ def ensure_orders_table(conn: sqlite3.Connection):
             price INTEGER NOT NULL
         )
     """)
-    
+
     cursor.execute("PRAGMA table_info(orders)")
     columns = {row["name"] for row in cursor.fetchall()}
     if "status" not in columns:
@@ -59,6 +73,7 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     ensure_orders_table(conn)
     return conn
+
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="提交訂單與購物車結帳")
 def create_order(order: OrderRequest):
@@ -100,6 +115,9 @@ def create_order(order: OrderRequest):
             )
 
         conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
     except Exception as e:
         conn.rollback()
         raise e
@@ -118,7 +136,7 @@ def create_order(order: OrderRequest):
         }
     }
 
-  
+
 @router.patch("/{order_id}/status", summary="更新訂單狀態與預計完成時間")
 def update_order_status(order_id: int, update_data: OrderStatusUpdate):
     conn = get_db_connection()
@@ -163,55 +181,3 @@ def update_order_status(order_id: int, update_data: OrderStatusUpdate):
             "estimated_completion_time": new_eta,
         },
     }
-    
-@router.get("")
-def get_orders():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT
-            o.id AS order_id,
-            o.student_id,
-            o.customer_name,
-            o.total_price,
-            o.status,
-            o.created_at,
-            oi.item_id,
-            oi.quantity,
-            oi.price AS item_price,
-            m.name AS item_name
-        FROM orders o
-        LEFT JOIN order_items oi ON o.id = oi.order_id
-        LEFT JOIN menu m ON oi.item_id = m.id
-        ORDER BY o.created_at DESC, o.id DESC
-    """)
-
-    rows = cursor.fetchall()
-    conn.close()
-
-    orders = {}
-
-    for row in rows:
-        order_id = row["order_id"]
-
-        if order_id not in orders:
-            orders[order_id] = {
-                "order_id": order_id,
-                "student_id": row["student_id"],
-                "customer_name": row["customer_name"],
-                "total_price": row["total_price"],
-                "status": row["status"],
-                "created_at": row["created_at"],
-                "items": []
-            }
-
-        if row["item_id"] is not None:
-            orders[order_id]["items"].append({
-                "item_id": row["item_id"],
-                "name": row["item_name"],
-                "quantity": row["quantity"],
-                "price": row["item_price"]
-            })
-
-    return list(orders.values())
