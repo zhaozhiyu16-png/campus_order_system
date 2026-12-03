@@ -119,7 +119,7 @@ function normalizeOrders(result) {
 
 async function syncOrders() {
   try {
-    const response = await fetch(`${API_BASE}/orders`);
+    const response = await fetch(`/orders`);
 
     if (!response.ok) {
       throw new Error(`讀取訂單失敗：HTTP ${response.status}`);
@@ -278,7 +278,7 @@ async function change(id, status) {
 
   try {
     const response = await fetch(
-      `${API_BASE}/orders/${o.orderId}/status`,
+      `/orders/${o.orderId}/status`,
       {
         method: "PATCH",
         headers: {

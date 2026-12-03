@@ -85,7 +85,7 @@
 
       count.textContent = "查詢中...";
       try {
-        const response = await fetch(`${API_BASE}/orders?student_id=${encodeURIComponent(cleanedId)}`);
+        const response = await fetch(`/orders?student_id=${encodeURIComponent(cleanedId)}`);
         const data = await response.json();
 
         if (!response.ok) {

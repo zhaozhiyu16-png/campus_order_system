@@ -67,7 +67,7 @@
           <h2 class="modal-title fs-5" id="confirmTitle">再次確認</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
         </div>
-        <div class="modal-body">確定要取消這筆訂單嗎？此操作會直接刪除後端資料庫中的訂單紀錄。</div>
+        <div class="modal-body">確定要取消這筆訂單嗎？此操作會將訂單狀態更新為已取消，並保留訂單紀錄</div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">先不要</button>
           <button type="button" class="btn btn-danger" id="confirmCancelBtn">確定取消</button>
@@ -129,7 +129,7 @@
       }
 
       try {
-        const response = await fetch(`${API_BASE}/orders`);
+        const response = await fetch(`/orders`);
         const result = await response.json();
 
         if (!response.ok) {
@@ -178,7 +178,7 @@
       confirmModal.hide();
 
       try {
-        const response = await fetch(`${API_BASE}/orders/${encodeURIComponent(targetId)}/status`, {
+        const response = await fetch(`/orders/${encodeURIComponent(targetId)}/status`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: "已取消" })
