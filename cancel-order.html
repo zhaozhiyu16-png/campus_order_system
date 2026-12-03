@@ -129,7 +129,7 @@
       }
 
       try {
-        const response = await fetch("/orders");
+        const response = await fetch('/orders');
         const result = await response.json();
 
         if (!response.ok) {
@@ -178,7 +178,7 @@
       confirmModal.hide();
 
       try {
-        const response = await fetch(`${API_BASE}/orders/${encodeURIComponent(targetId)}/status`, {
+        const response = await fetch(`/orders/${encodeURIComponent(targetId)}/status`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: "已取消" })
