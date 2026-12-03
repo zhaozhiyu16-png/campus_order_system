@@ -129,7 +129,7 @@
       }
 
       try {
-        const response = await fetch('/orders');
+        const response = await fetch(`/orders`);
         const result = await response.json();
 
         if (!response.ok) {
