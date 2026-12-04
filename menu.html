@@ -5,6 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>A 店家｜線上菜單</title>
   <link rel="stylesheet" href="style.css">
+  <style>
+    .category-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 16px 0;
+    }
+    .category-btn {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid #d0d7de;
+      background: #fff;
+      color: #24292f;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .category-btn.active {
+      background: #1f883d;
+      color: #fff;
+      border-color: #1f883d;
+      font-weight: 700;
+    }
+  </style>
 </head>
 <body>
   <header class="shop-header">
@@ -26,15 +49,21 @@
       <p>歡迎選購餐點，送出後可至「我的訂單」查詢進度或取消訂單。</p>
     </section>
 
-    <nav class="category-nav" aria-label="菜單分類">
-      <a class="active" href="#all">全部餐點</a>
-      <a href="#main-meals">主食</a>
-      <a href="#drinks">飲料</a>
+    <nav class="category-nav" aria-label="菜單分類" id="categoryNav">
+      <button type="button" class="category-btn active" data-category="全部餐點">全部餐點</button>
+      <button type="button" class="category-btn" data-category="炸物">炸物</button>
+      <button type="button" class="category-btn" data-category="飲料">飲料</button>
+      <button type="button" class="category-btn" data-category="甜點">甜點</button>
+      <button type="button" class="category-btn" data-category="燒烤">燒烤</button>
+      <button type="button" class="category-btn" data-category="台式">台式</button>
+      <button type="button" class="category-btn" data-category="中式">中式</button>
+      <button type="button" class="category-btn" data-category="美式">美式</button>
+      <button type="button" class="category-btn" data-category="日式">日式</button>
     </nav>
 
     <section id="all" class="menu-section">
       <div class="section-heading">
-        <h2>全部餐點</h2>
+        <h2 id="sectionTitle">全部餐點</h2>
         <span id="menuCount">載入中...</span>
       </div>
       <div class="menu-list" id="menuList">
@@ -59,47 +88,26 @@
 
     <script>
       const API_BASE = "";
+      let allMenus = [];
+      let selectedCategory = "全部餐點";
       let cart = JSON.parse(sessionStorage.getItem("cart") || "[]");
 
+      const categoryIcons = {
+        "炸物": "🍗",
+        "飲料": "🧋",
+        "甜點": "🍮",
+        "燒烤": "串",
+        "台式": "🍚",
+        "中式": "🥟",
+        "美式": "🍔",
+        "日式": "🍱"
+      };
+
       const fallbackMenus = [
-        {
-          id: 1,
-          name: "香煎雞腿便當",
-          price: 100,
-          description: "香煎雞腿搭配每日新鮮配菜。",
-          tag: "人氣餐點",
-          icon: "🍱",
-          imageClass: "food-one",
-          anchorId: "main-meals"
-        },
-        {
-          id: 2,
-          name: "香噴噴滷肉飯",
-          price: 60,
-          description: "鹹香滷肉淋在熱騰騰的白飯上。",
-          tag: "經典主食",
-          icon: "🍚",
-          imageClass: "food-two"
-        },
-        {
-          id: 3,
-          name: "酥脆炸雞腿",
-          price: 75,
-          description: "外酥內嫩，適合當作點心或加菜。",
-          tag: "人氣點心",
-          icon: "🍗",
-          imageClass: "food-three"
-        },
-        {
-          id: 4,
-          name: "珍珠奶茶",
-          price: 50,
-          description: "香濃奶茶搭配 Q 彈珍珠。",
-          tag: "飲料",
-          icon: "🧋",
-          imageClass: "food-four",
-          anchorId: "drinks"
-        }
+        { id: 1, name: "香煎雞腿便當", price: 100, category: "台式", is_available: 1 },
+        { id: 2, name: "香噴噴滷肉飯", price: 60, category: "台式", is_available: 1 },
+        { id: 3, name: "酥脆炸雞腿", price: 75, category: "炸物", is_available: 1 },
+        { id: 4, name: "珍珠奶茶", price: 50, category: "飲料", is_available: 1 }
       ];
 
       function escapeHtml(value) {
@@ -111,49 +119,73 @@
           .replace(/'/g, "&#39;");
       }
 
+      function inferCategory(item) {
+        if (item.category) return item.category;
+        const name = item.name || "";
+        if (name.includes("茶") || name.includes("飲") || name.includes("奶") || name.includes("咖啡")) return "飲料";
+        if (name.includes("炸") || name.includes("薯") || name.includes("雞塊")) return "炸物";
+        return "台式";
+      }
+
       function getItemMeta(item, index) {
         const imageClasses = ["food-one", "food-two", "food-three", "food-four"];
-        const defaultIcons = ["🍱", "🍚", "🍗", "🧋"];
-        const name = item.name || "未命名餐點";
-        const isDrink = name.includes("茶") || name.includes("飲") || name.includes("奶");
+        const category = inferCategory(item);
+        const iconMap = {
+          "炸物": "🍗",
+          "飲料": "🧋",
+          "甜點": "🍮",
+          "燒烤": "🍢",
+          "台式": "🍚",
+          "中式": "🥟",
+          "美式": "🍔",
+          "日式": "🍱"
+        };
 
         return {
           id: item.id,
-          name: name,
+          name: item.name || "未命名餐點",
           price: Number(item.price) || 0,
-          description: item.description || (isDrink ? "清涼解渴，搭配餐點更滿足。" : "現點現做，新鮮供應。"),
-          tag: item.tag || (isDrink ? "飲料" : "供應中"),
-          icon: item.icon || defaultIcons[index % defaultIcons.length],
-          imageClass: item.imageClass || imageClasses[index % imageClasses.length],
-          anchorId: item.anchorId || (index === 0 ? "main-meals" : (isDrink ? "drinks" : ""))
+          category: category,
+          description: item.description || `${category}現點現做，新鮮供應。`,
+          tag: item.tag || category,
+          icon: item.icon || iconMap[category] || "🍽️",
+          imageClass: item.imageClass || imageClasses[index % imageClasses.length]
         };
       }
 
-      function renderMenus(items) {
+      function renderFilteredMenus() {
         const menuList = document.getElementById("menuList");
         const menuCount = document.getElementById("menuCount");
+        const sectionTitle = document.getElementById("sectionTitle");
 
-        const availableItems = (items || []).filter(item =>
-          item.is_available === undefined || item.is_available === null || Number(item.is_available) === 1
-        );
+        sectionTitle.textContent = selectedCategory;
 
-        menuCount.textContent = `共 ${availableItems.length} 項`;
+        const filtered = allMenus.filter(item => {
+          const available =
+            item.is_available === undefined ||
+            item.is_available === null ||
+            Number(item.is_available) === 1;
+          if (!available) return false;
+          if (selectedCategory === "全部餐點") return true;
+          return inferCategory(item) === selectedCategory;
+        });
 
-        if (availableItems.length === 0) {
-          menuList.innerHTML = "<p>目前沒有開放中的餐點。</p>";
+        menuCount.textContent = `共 ${filtered.length} 項`;
+
+        if (filtered.length === 0) {
+          menuList.innerHTML = `<p>目前「${escapeHtml(selectedCategory)}」分類沒有開放中的餐點。</p>`;
           return;
         }
 
-        menuList.innerHTML = availableItems.map((rawItem, index) => {
+        menuList.innerHTML = filtered.map((rawItem, index) => {
           const item = getItemMeta(rawItem, index);
           const safeName = escapeHtml(item.name);
           const safeDesc = escapeHtml(item.description);
           const safeTag = escapeHtml(item.tag);
           const safeIcon = escapeHtml(item.icon);
-          const idAttr = item.anchorId ? ` id="${escapeHtml(item.anchorId)}"` : "";
 
           return `
-            <article class="menu-item"${idAttr}>
+            <article class="menu-item">
               <div class="food-image ${escapeHtml(item.imageClass)}" role="img" aria-label="${safeName}示意圖">${safeIcon}</div>
               <div class="food-details">
                 <div class="food-title-row">
@@ -176,6 +208,18 @@
         }).join("");
       }
 
+      function bindCategoryButtons() {
+        const buttons = document.querySelectorAll("#categoryNav .category-btn");
+        buttons.forEach(btn => {
+          btn.addEventListener("click", () => {
+            buttons.forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            selectedCategory = btn.dataset.category || "全部餐點";
+            renderFilteredMenus();
+          });
+        });
+      }
+
       async function loadMenus() {
         try {
           const response = await fetch(`${API_BASE}/menus`);
@@ -184,16 +228,12 @@
           }
           const data = await response.json();
           const list = Array.isArray(data) ? data : (data.items || data.menus || data.data || []);
-
-          if (list.length > 0) {
-            renderMenus(list);
-          } else {
-            renderMenus(fallbackMenus);
-          }
+          allMenus = list.length > 0 ? list : fallbackMenus;
         } catch (err) {
           console.warn("讀取 /menus 失敗，改用預設餐點：", err);
-          renderMenus(fallbackMenus);
+          allMenus = fallbackMenus;
         }
+        renderFilteredMenus();
       }
 
       function saveCart() {
@@ -269,6 +309,7 @@
         window.location.href = "checkout.html";
       }
 
+      bindCategoryButtons();
       loadMenus();
       updateCart();
     </script>
