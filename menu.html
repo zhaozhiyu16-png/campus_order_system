@@ -27,6 +27,18 @@
       border-color: #1f883d;
       font-weight: 700;
     }
+    .food-image {
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .food-image img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
   </style>
 </head>
 <body>
@@ -92,15 +104,103 @@
       let selectedCategory = "全部餐點";
       let cart = JSON.parse(sessionStorage.getItem("cart") || "[]");
 
-      const categoryIcons = {
-        "炸物": "🍗",
-        "飲料": "🧋",
-        "甜點": "🍮",
-        "燒烤": "串",
-        "台式": "🍚",
-        "中式": "🥟",
-        "美式": "🍔",
-        "日式": "🍱"
+      // 每道菜專屬預設圖示（沒有放圖片時自動顯示）
+      const dishIconMap = {
+        // 炸物
+        "酥脆炸雞腿": "🍗",
+        "無骨鹹酥雞": "🍖",
+        "黃金脆薯": "🍟",
+        "香酥雞塊": " nuggets",
+        "洋蔥圈": "🧅",
+        "甜不辣": "🍢",
+        "炸花枝丸": "🐙",
+        "炸四季豆": "🥬",
+        "脆皮雞排": "🍗",
+        "起司條": "🧀",
+
+        // 飲料
+        "珍珠奶茶": "🧋",
+        "阿薩姆紅茶": "🫖",
+        "四季春青茶": "🍵",
+        "茉莉綠茶": "🍃",
+        "紅茶拿鐵": "🥛",
+        "冰美式咖啡": "☕",
+        "拿鐵咖啡": " latte",
+        "冬瓜檸檬": "🍋",
+        "蜂蜜綠茶": "🍯",
+        "可可牛奶": "🍫",
+
+        // 甜點
+        "原味雞蛋糕": "🧁",
+        "爆漿卡士達雞蛋糕": "🥮",
+        "傳統手工豆花": "🍮",
+        "芋圓嫩仙草": "🍧",
+        "焦糖布丁": "🍮",
+        "紅豆湯圓": "🥣",
+        "抹茶紅豆銅鑼燒": "🥞",
+        "原味鬆餅": "🧇",
+        "巧克力泡芙": "🍩",
+        "芒果奶酪": "🥭",
+
+        // 燒烤
+        "醬燒雞肉串": "🍢",
+        "孜然羊肉串": "🥩",
+        "鹽烤豬五花串": "🥓",
+        "醬烤甜玉米": "🌽",
+        "烤杏鮑菇": "🍄",
+        "照燒雞翅": "🍗",
+        "烤糯米腸": "🌭",
+        "烤豆干串": "🧊",
+        "明太子烤雞腿": "🍗",
+        "烤青椒串": "🫑",
+
+        // 台式
+        "香噴噴滷肉飯": "🍚",
+        "香煎雞腿便當": "🍱",
+        "控肉飯便當": "🍱",
+        "排骨酥麵": "🍜",
+        "嘉義火雞肉飯": "🍚",
+        "蚵仔麵線": "🥣",
+        "瓜仔肉飯": "🍚",
+        "沙茶牛肉燴飯": "🍛",
+        "虱目魚肚粥": "🍲",
+        "古早味乾拌麵": "🍝",
+
+        // 中式
+        "宮保雞丁蓋飯": "🍛",
+        "麻婆豆腐飯": "🍚",
+        "揚州蛋炒飯": " fried",
+        "紅燒牛肉麵": "🍜",
+        "酸辣湯餃": "🥟",
+        "蔥油餅": "🫓",
+        "鮮肉小籠包": "🥟",
+        "糖醋里肌飯": "🍖",
+        "青椒牛肉炒飯": "🍚",
+        "韭菜水餃": "🥟",
+
+        // 美式
+        "經典牛肉漢堡": "🍔",
+        "起司培根堡": "🍔",
+        "咔啦脆雞堡": "🍔",
+        "美式熱狗堡": "🌭",
+        "BBQ烤雞翅": "🍗",
+        "起司通心粉": "🧀",
+        "墨西哥雞肉捲": "🌯",
+        "燻雞起司三明治": "🥪",
+        "凱撒雞肉沙拉": "🥗",
+        "蒜香奶油筆管麵": "🍝",
+
+        // 日式
+        "日式豬排丼": "🍱",
+        "親子丼": "🍚",
+        "鮭魚烤飯糰": "🍙",
+        "日式炒烏龍麵": "🍜",
+        "炸蝦天婦羅丼": "🍤",
+        "味噌拉麵": "🍜",
+        "醬油拉麵": "🍜",
+        "日式炸雞塊定食": "🍱",
+        "明太子玉子燒": "🍳",
+        "章魚燒": "🐙"
       };
 
       const fallbackMenus = [
@@ -127,28 +227,44 @@
         return "台式";
       }
 
+      function getDishIcon(name, category, index) {
+        const mapped = dishIconMap[name];
+        if (mapped && !mapped.startsWith(" ")) {
+          return mapped;
+        }
+        const cycleByCategory = {
+          "炸物": ["🍗", "🍖", "🍟", "🧅", "🍢", "🐙", "🥬", "🧀"],
+          "飲料": ["🧋", "🫖", "🍵", "🍃", "🥛", "☕", "🍋", "🍯"],
+          "甜點": ["🧁", "🥮", "🍮", "🍧", "🥣", "🥞", "🧇", "🍩"],
+          "燒烤": ["🍢", "🥩", "🥓", "🌽", "🍄", "🍗", "🌭", "🫑"],
+          "台式": ["🍚", "🍱", "🍜", "🥣", "🍛", "🍲", "🍝", "🥢"],
+          "中式": ["🍛", "🍚", "🍜", "🥟", "🫓", "🍖", "🍲", "🥢"],
+          "美式": ["🍔", "🌭", "🍗", "🧀", "🌯", "🥪", "🥗", "🍝"],
+          "日式": ["🍱", "🍚", "🍙", "🍜", "🍤", "🍳", "🐙", "🍣"]
+        };
+        const pool = cycleByCategory[category] || ["🍱", "🍚", "🍗", "🧋", "🍜", "🍔", "🍮", "🍢"];
+        return pool[index % pool.length];
+      }
+
+      function getImageUrl(name, category) {
+        // 優先對應 images/餐點名稱.jpg，若想用分類圖可改為 images/${category}.jpg
+        return `images/${encodeURIComponent(name)}.jpg`;
+      }
+
       function getItemMeta(item, index) {
         const imageClasses = ["food-one", "food-two", "food-three", "food-four"];
+        const name = item.name || "未命名餐點";
         const category = inferCategory(item);
-        const iconMap = {
-          "炸物": "🍗",
-          "飲料": "🧋",
-          "甜點": "🍮",
-          "燒烤": "🍢",
-          "台式": "🍚",
-          "中式": "🥟",
-          "美式": "🍔",
-          "日式": "🍱"
-        };
 
         return {
           id: item.id,
-          name: item.name || "未命名餐點",
+          name: name,
           price: Number(item.price) || 0,
           category: category,
           description: item.description || `${category}現點現做，新鮮供應。`,
           tag: item.tag || category,
-          icon: item.icon || iconMap[category] || "🍽️",
+          icon: item.icon || getDishIcon(name, category, index),
+          imageUrl: item.image_url || getImageUrl(name, category),
           imageClass: item.imageClass || imageClasses[index % imageClasses.length]
         };
       }
@@ -183,10 +299,17 @@
           const safeDesc = escapeHtml(item.description);
           const safeTag = escapeHtml(item.tag);
           const safeIcon = escapeHtml(item.icon);
+          const safeImg = escapeHtml(item.imageUrl);
 
           return `
             <article class="menu-item">
-              <div class="food-image ${escapeHtml(item.imageClass)}" role="img" aria-label="${safeName}示意圖">${safeIcon}</div>
+              <div class="food-image ${escapeHtml(item.imageClass)}" role="img" aria-label="${safeName}示意圖">
+                <img
+                  src="${safeImg}"
+                  alt="${safeName}"
+                  onerror="this.parentElement.textContent='${safeIcon}'"
+                >
+              </div>
               <div class="food-details">
                 <div class="food-title-row">
                   <h3>${safeName}</h3>
