@@ -27,7 +27,7 @@ class OrderRequest(BaseModel):
         return cleaned
 
 
-AllowedOrderStatus = Literal["製作中", "可取餐", "已取消"]
+AllowedOrderStatus = Literal["待接單", "製作中", "可取餐", "已取消"]
 
 
 class OrderStatusUpdate(BaseModel):
@@ -43,7 +43,7 @@ def ensure_orders_table(conn: sqlite3.Connection):
             student_id TEXT NOT NULL,
             customer_name TEXT NOT NULL,
             total_price INTEGER NOT NULL,
-            status TEXT DEFAULT '製作中',
+            status TEXT DEFAULT '待接單',
             estimated_completion_time TEXT,
             created_at TEXT NOT NULL
         )
@@ -62,7 +62,7 @@ def ensure_orders_table(conn: sqlite3.Connection):
     cursor.execute("PRAGMA table_info(orders)")
     columns = {row["name"] for row in cursor.fetchall()}
     if "status" not in columns:
-        cursor.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT '製作中'")
+        cursor.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT '待接單'")
     if "estimated_completion_time" not in columns:
         cursor.execute("ALTER TABLE orders ADD COLUMN estimated_completion_time TEXT")
     conn.commit()
@@ -102,9 +102,17 @@ def create_order(order: OrderRequest):
 
         # 3. 寫入訂單主檔（包含學號與姓名）
         cursor.execute(
-            "INSERT INTO orders (student_id, customer_name, total_price, created_at) VALUES (?, ?, ?, ?)",
-            (order.student_id, order.customer_name, total_price, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-        )
+    """INSERT INTO orders
+    (student_id, customer_name, total_price, status, created_at)
+    VALUES (?, ?, ?, ?, ?)""",
+    (
+        order.student_id,
+        order.customer_name,
+        total_price,
+        "待接單",
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    )
+)
         order_id = cursor.lastrowid
 
         # 4. 寫入訂單明細
@@ -136,6 +144,80 @@ def create_order(order: OrderRequest):
         }
     }
 
+@router.get("", summary="查詢訂單列表或學生個人訂單")
+def get_orders(student_id: Optional[str] = None):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    try:
+        # 有輸入學號：只查詢該學生的訂單
+        if student_id:
+            cursor.execute(
+                """
+                SELECT *
+                FROM orders
+                WHERE student_id = ?
+                ORDER BY id DESC
+                """,
+                (student_id,)
+            )
+        else:
+            # 沒有輸入學號：查詢全部訂單
+            cursor.execute(
+                """
+                SELECT *
+                FROM orders
+                ORDER BY id DESC
+                """
+            )
+
+        orders = cursor.fetchall()
+        result = []
+
+        # 逐筆取得訂單及其餐點明細
+        for order in orders:
+            cursor.execute(
+                """
+                SELECT
+                    oi.item_id,
+                    m.name AS name,
+                    oi.quantity,
+                    oi.price
+                FROM order_items oi
+                LEFT JOIN menu m ON oi.item_id = m.id
+                WHERE oi.order_id = ?
+                """,
+                (order["id"],)
+            )
+
+            items = cursor.fetchall()
+
+            result.append({
+                "order_id": order["id"],
+                "student_id": order["student_id"],
+                "customer_name": order["customer_name"],
+                "total_price": order["total_price"],
+                "status": order["status"],
+                "created_at": order["created_at"],
+                "estimated_completion_time": order["estimated_completion_time"],
+                "items": [
+                    {
+                        "item_id": item["item_id"],
+                        "name": item["name"] or "餐點資料不存在",
+                        "quantity": item["quantity"],
+                        "price": item["price"]
+                    }
+                    for item in items
+                ]
+            })
+
+    finally:
+        conn.close()
+
+    return {
+        "status": "success",
+        "data": result
+    }
 
 @router.patch("/{order_id}/status", summary="更新訂單狀態與預計完成時間")
 def update_order_status(order_id: int, update_data: OrderStatusUpdate):
@@ -145,14 +227,26 @@ def update_order_status(order_id: int, update_data: OrderStatusUpdate):
     try:
         cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
         order = cursor.fetchone()
+
         if not order:
-            raise HTTPException(status_code=404, detail=f"找不到編號為 {order_id} 的訂單。")
+            raise HTTPException(
+                status_code=404,
+                detail=f"找不到編號為 {order_id} 的訂單。"
+            )
+
+        # 防止已取消的訂單再次修改狀態
+        if order["status"] == "已取消":
+            raise HTTPException(
+                status_code=400,
+                detail="已取消的訂單無法修改狀態。"
+            )
 
         new_eta = (
             update_data.estimated_completion_time
             if update_data.estimated_completion_time is not None
             else order["estimated_completion_time"]
         )
+
 
         cursor.execute(
             """
@@ -180,4 +274,4 @@ def update_order_status(order_id: int, update_data: OrderStatusUpdate):
             "status": update_data.status,
             "estimated_completion_time": new_eta,
         },
-    }
+}
