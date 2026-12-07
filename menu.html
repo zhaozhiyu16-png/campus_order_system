@@ -39,6 +39,43 @@
       object-fit: cover;
       display: block;
     }
+    .ai-recommend-box {
+      background: #f6f8fa;
+      border: 1px solid #d0d7de;
+      border-left: 4px solid #1f883d;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 12px 0 16px;
+    }
+    .ai-recommend-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .ai-recommend-meta {
+      font-size: 12px;
+      color: #57606a;
+      margin-left: 6px;
+    }
+    .ai-refresh-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid #d0d7de;
+      background: #fff;
+      color: #24292f;
+      cursor: pointer;
+    }
+    .ai-refresh-btn:hover {
+      background: #eef2f6;
+    }
+    .ai-recommend-text {
+      margin: 0;
+      line-height: 1.6;
+      color: #24292f;
+    }
   </style>
 </head>
 <body>
@@ -59,6 +96,19 @@
     <section class="notice">
       <strong>店家公告</strong>
       <p>歡迎選購餐點，送出後可至「我的訂單」查詢進度或取消訂單。</p>
+    </section>
+
+    <section class="ai-recommend-box" aria-label="今日 AI 推薦">
+      <div class="ai-recommend-header">
+        <div>
+          <strong>✨ 今日 AI 推薦</strong>
+          <span class="ai-recommend-meta" id="aiRecommendSource">智慧搭配中</span>
+        </div>
+        <button type="button" class="ai-refresh-btn" id="aiRefreshBtn" onclick="loadAiRecommendation()">
+          換一組推薦
+        </button>
+      </div>
+      <p class="ai-recommend-text" id="aiRecommendText">正在為你挑選今日人氣餐點...</p>
     </section>
 
     <nav class="category-nav" aria-label="菜單分類" id="categoryNav">
@@ -247,7 +297,6 @@
       }
 
       function getImageUrl(name, category) {
-        // 優先對應 images/餐點名稱.jpg，若想用分類圖可改為 images/${category}.jpg
         return `images/${encodeURIComponent(name)}.jpg`;
       }
 
@@ -267,6 +316,39 @@
           imageUrl: item.image_url || getImageUrl(name, category),
           imageClass: item.imageClass || imageClasses[index % imageClasses.length]
         };
+      }
+
+      async function loadAiRecommendation() {
+        const textEl = document.getElementById("aiRecommendText");
+        const sourceEl = document.getElementById("aiRecommendSource");
+        const btnEl = document.getElementById("aiRefreshBtn");
+
+        if (btnEl) btnEl.disabled = true;
+        if (sourceEl) sourceEl.textContent = "更新中...";
+
+        try {
+          const response = await fetch(`${API_BASE}/ai-recommend`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const result = await response.json();
+          if (textEl && result.recommendation) {
+            textEl.textContent = result.recommendation;
+          }
+          if (sourceEl) {
+            sourceEl.textContent = result.source === "llm" ? "AI 即時生成" : "智慧預設推薦";
+          }
+        } catch (err) {
+          console.warn("讀取 /ai-recommend 失敗，使用本機預設文案：", err);
+          if (textEl) {
+            textEl.textContent = "【今日校園人氣推薦】香煎雞腿便當（$100）、香噴噴滷肉飯（$60）、珍珠奶茶（$50）！線上先點好再去取餐，省去排隊等候時間～";
+          }
+          if (sourceEl) {
+            sourceEl.textContent = "智慧預設推薦";
+          }
+        } finally {
+          if (btnEl) btnEl.disabled = false;
+        }
       }
 
       function renderFilteredMenus() {
@@ -433,6 +515,7 @@
       }
 
       bindCategoryButtons();
+      loadAiRecommendation();
       loadMenus();
       updateCart();
     </script>
