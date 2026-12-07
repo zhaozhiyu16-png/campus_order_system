@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商家餐點管理</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 30px 16px;
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: #f3f7f4;
+            color: #26382d;
+        }
+        .container {
+            max-width: 760px;
+            margin: 20px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+        }
+        h1, h2 { color: #146c43; }
+        h1 { margin-top: 0; }
+        .subtitle { color: #718078; margin-bottom: 28px; }
+        label { display: block; margin: 18px 0 8px; font-weight: bold; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccd8cf;
+            border-radius: 8px;
+            font-size: 16px;
+            background: white;
+        }
+        button {
+            padding: 11px 16px;
+            border: none;
+            border-radius: 8px;
+            background: #146c43;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        button:hover { background: #105735; }
+        .submit-btn { width: 100%; margin-top: 24px; padding: 13px; }
+        .delete-btn { background: #c0392b; }
+        .delete-btn:hover { background: #962d22; }
+        #message, #listMessage { margin-top: 16px; text-align: center; font-weight: bold; }
+        .section { margin-top: 34px; padding-top: 8px; border-top: 1px solid #e4ebe6; }
+        .menu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+        .menu-card {
+            padding: 18px;
+            border: 1px solid #dce7df;
+            border-radius: 12px;
+            background: #fbfdfb;
+        }
+        .menu-card h3 { margin: 0 0 8px; color: #26382d; }
+        .menu-card p { margin: 6px 0; color: #65756b; }
+        .menu-card .price { color: #146c43; font-weight: bold; font-size: 18px; }
+        .menu-card button { width: 100%; margin-top: 12px; }
+        .back { display: block; margin-top: 24px; text-align: center; color: #146c43; text-decoration: none; }
+        .empty { grid-column: 1 / -1; color: #718078; text-align: center; padding: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>商家餐點管理</h1>
+        <p class="subtitle">新增餐點，或刪除不再販售的餐點</p>
+
+        <form id="menuForm">
+            <label for="name">餐點名稱</label>
+            <input type="text" id="name" placeholder="例如：雞排飯" required>
+
+            <label for="price">餐點價格</label>
+            <input type="number" id="price" min="1" step="1" placeholder="請輸入價格" required>
+
+            <label for="category">餐點分類</label>
+            <select id="category" required>
+                <option value="">請選擇餐點分類</option>
+                <option value="炸物">炸物</option>
+                <option value="飲料">飲料</option>
+                <option value="甜點">甜點</option>
+                <option value="燒烤">燒烤</option>
+                <option value="台式">台式</option>
+                <option value="中式">中式</option>
+                <option value="美式">美式</option>
+                <option value="日式">日式</option>
+            </select>
+            <button class="submit-btn" type="submit">新增餐點</button>
+        </form>
+        <p id="message"></p>
+
+        <div class="section">
+            <h2>目前餐點</h2>
+            <div id="menuList" class="menu-list">
+                <p class="empty">正在載入餐點...</p>
+            </div>
+            <p id="listMessage"></p>
+        </div>
+
+        <a class="back" href="merchant-orders.html">返回商家訂單管理</a>
+    </div>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+
+        // 確認是否已經登入
+        if (sessionStorage.getItem("merchantLoggedIn") !== "true") {
+            window.location.href = "merchant-login.html";
+        }
+
+        const menuForm = document.getElementById("menuForm");
+        const message = document.getElementById("message");
+        const menuList = document.getElementById("menuList");
+        const listMessage = document.getElementById("listMessage");
+
+        // 取得目前上架的餐點並顯示
+        async function loadMenus() {
+            menuList.innerHTML = '<p class="empty">正在載入餐點...</p>';
+            listMessage.textContent = "";
+            try {
+                const response = await fetch(`${API_BASE}/menus`);
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.detail || "無法取得餐點資料");
+
+                const menus = result.data || [];
+                menuList.innerHTML = "";
+
+                if (menus.length === 0) {
+                    menuList.innerHTML = '<p class="empty">目前沒有餐點</p>';
+                    return;
+                }
+
+                menus.forEach(item => {
+                    const card = document.createElement("div");
+                    card.className = "menu-card";
+
+                    const title = document.createElement("h3");
+                    title.textContent = item.name;
+                    const category = document.createElement("p");
+                    category.textContent = `分類：${item.category || "未分類"}`;
+                    const price = document.createElement("p");
+                    price.className = "price";
+                    price.textContent = `$${item.price}`;
+                    const deleteButton = document.createElement("button");
+                    deleteButton.className = "delete-btn";
+                    deleteButton.textContent = "刪除餐點";
+                    deleteButton.addEventListener("click", () => deleteMenu(item.id, item.name));
+
+                    card.append(title, category, price, deleteButton);
+                    menuList.appendChild(card);
+                });
+            } catch (error) {
+                menuList.innerHTML = '<p class="empty">餐點載入失敗，請確認後端是否啟動</p>';
+                listMessage.style.color = "red";
+                listMessage.textContent = error.message;
+            }
+        }
+
+        // 新增餐點
+        menuForm.addEventListener("submit", async function(event) {
+            event.preventDefault();
+
+            const name = document.getElementById("name").value.trim();
+            const price = Number(document.getElementById("price").value);
+            const category = document.getElementById("category").value.trim();
+
+            if (!name || !category || !Number.isInteger(price) || price <= 0) {
+                message.style.color = "red";
+                message.textContent = "請輸入正確的餐點名稱、分類及價格";
+                return;
+            }
+
+            const menuData = { name, price, category, is_available: 1 };
+
+            try {
+                const response = await fetch(`${API_BASE}/menus`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(menuData)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.detail || "新增餐點失敗");
+
+                message.style.color = "#146c43";
+                message.textContent = "餐點新增成功！";
+                menuForm.reset();
+                document.getElementById("category").value = "台式";
+                await loadMenus();
+            } catch (error) {
+                message.style.color = "red";
+                message.textContent = error.message;
+            }
+        });
+
+        // 刪除餐點（需要後端提供 DELETE /menus/{id}）
+        async function deleteMenu(id, name) {
+            if (!confirm(`確定要刪除「${name}」嗎？`)) return;
+
+            listMessage.style.color = "#718078";
+            listMessage.textContent = "正在刪除...";
+            try {
+                const response = await fetch(`${API_BASE}/menus/${id}`, {
+                    method: "DELETE"
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(result.detail || "刪除失敗，請確認後端是否已新增刪除 API");
+
+                listMessage.style.color = "#146c43";
+                listMessage.textContent = "餐點刪除成功！";
+                await loadMenus();
+            } catch (error) {
+                listMessage.style.color = "red";
+                listMessage.textContent = error.message;
+            }
+        }
+
+        loadMenus();
+    </script>
+</body>
+</html>

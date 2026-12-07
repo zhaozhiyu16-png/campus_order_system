@@ -23,7 +23,9 @@ button{border:1px solid var(--line);background:white;border-radius:10px;padding:
 <body>
 <main class="page">
 <section id="listView">
-<header class="top"><div><h1>商家訂單管理</h1><p class="sub">查看訂單內容，並更新餐點製作進度</p></div><button id="refresh">↻ 重新整理</button></header>
+<header class="top"><div><h1>商家訂單管理</h1><p class="sub">查看訂單內容，並更新餐點製作進度</p></div><button onclick="location.href='merchant-menu.html'">
+    餐點管理
+</button><button id="refresh">↻ 重新整理</button></header>
 <div class="stats">
 <div class="stat"><small>全部訂單</small><div class="num" id="allCount">0</div></div>
 <div class="stat"><small>待接單</small><div class="num" id="pendingCount">0</div></div>
