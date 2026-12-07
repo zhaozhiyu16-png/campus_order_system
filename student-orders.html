@@ -14,9 +14,32 @@
     .page-wrap { max-width: 1000px; }
     .page-title { color: var(--brand); font-weight: 800; }
     .order-card { border: 1px solid #dce8df; border-radius: 16px; background: white; padding: 1.25rem; box-shadow: 0 5px 18px #183b2410; }
+    .order-card-ready {
+      border: 2px solid #16a34a;
+      background: #f0fdf4;
+      box-shadow: 0 8px 22px rgba(22, 163, 74, 0.16);
+    }
+    .pickup-banner {
+      border: 1px solid #86efac;
+      border-left: 6px solid #16a34a;
+      border-radius: 14px;
+      background: #dcfce7;
+      color: #14532d;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.12);
+    }
+    .pickup-tip {
+      margin-top: .5rem;
+      padding: .6rem .85rem;
+      border-radius: 10px;
+      background: #bbf7d0;
+      color: #14532d;
+      font-weight: 700;
+      font-size: .92rem;
+    }
     .status { display: inline-block; padding: .35rem .75rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
     .status-making { background: #fef3c7; color: #d97706; }
-    .status-ready { background: #dcfce7; color: #15803d; }
+    .status-ready { background: #16a34a; color: #ffffff; }
     .status-done { background: #e9ecef; color: #58616a; }
     .empty-state { border: 2px dashed #cbd9ce; border-radius: 16px; background: white; }
     .btn-brand { background: var(--brand); color: white; }
@@ -58,6 +81,9 @@
       <h2 class="h5 fw-bold mb-0">查詢結果</h2>
       <span class="text-secondary small" id="resultCount">尚未查詢</span>
     </div>
+
+    <div id="pickupAlertBanner" class="mb-3" aria-live="polite"></div>
+
     <div id="ordersList" class="d-grid gap-3">
       <div class="empty-state text-center p-5 text-secondary">
         請先輸入學號，再按下「查詢訂單」。
@@ -66,12 +92,12 @@
   </main>
 
   <script>
-    const API_BASE = "http://127.0.0.1:8000";
     const list = document.getElementById("ordersList");
     const count = document.getElementById("resultCount");
     const form = document.getElementById("searchForm");
     const studentInput = document.getElementById("studentId");
     const refreshBtn = document.getElementById("refreshBtn");
+    const pickupAlertBanner = document.getElementById("pickupAlertBanner");
 
     function statusClass(status) {
       if (status === "待接單" || status === "製作中") return "status-making";
@@ -79,11 +105,37 @@
       return "status-done";
     }
 
+    function renderPickupBanner(readyOrders) {
+      if (!readyOrders.length) {
+        pickupAlertBanner.innerHTML = "";
+        return;
+      }
+
+      const orderLabels = readyOrders
+        .map(order => `#${order.id ?? order.order_id}`)
+        .join("、");
+
+      pickupAlertBanner.innerHTML = `
+        <div class="pickup-banner" role="alert">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="fw-bold fs-6">
+              🔔 可取餐提醒：您有 ${readyOrders.length} 筆餐點已製作完成！
+            </div>
+            <span class="badge bg-success rounded-pill px-3 py-2">訂單編號：${orderLabels}</span>
+          </div>
+          <div class="mt-1 small">
+            請儘快前往櫃檯領取餐點，避免餐點久放影響口感。
+          </div>
+        </div>
+      `;
+    }
+
     async function fetchAndRenderOrders(studentId) {
       const cleanedId = studentId.trim();
       if (!cleanedId) return;
 
       count.textContent = "查詢中...";
+      pickupAlertBanner.innerHTML = "";
       try {
         const response = await fetch(`/orders?student_id=${encodeURIComponent(cleanedId)}`);
         const data = await response.json();
@@ -99,16 +151,23 @@
         list.innerHTML = "";
 
         if (myOrders.length === 0) {
+          renderPickupBanner([]);
           list.innerHTML = '<div class="empty-state text-center p-5 text-secondary">查無訂單資料</div>';
           return;
         }
 
+        const readyOrders = myOrders.filter(o => o.status === "可取餐");
+        renderPickupBanner(readyOrders);
+
         myOrders.forEach(order => {
           const orderId = order.id ?? order.order_id;
           const studentName = order.student_name ?? order.customer_name ?? "未提供";
-          const orderElement = document.createElement("div");
-          orderElement.className = "order-card";
           const statusText = order.status || "待接單";
+          const isReady = statusText === "可取餐";
+
+          const orderElement = document.createElement("div");
+          orderElement.className = isReady ? "order-card order-card-ready" : "order-card";
+
           const itemsHtml = (order.items || []).map(item => `
             <li>${item.name} × ${item.quantity}（$${Number(item.price) * Number(item.quantity)}）</li>
           `).join("");
@@ -116,11 +175,12 @@
           orderElement.innerHTML = `
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <h3 class="h5 fw-bold mb-0">訂單編號：#${orderId}</h3>
-              <span class="status ${statusClass(statusText)}">${statusText}</span>
+              <span class="status ${statusClass(statusText)}">${isReady ? "可取餐・請領餐" : statusText}</span>
             </div>
             <p class="mb-1">學生姓名：${studentName}｜學號：${order.student_id || cleanedId}</p>
             <p class="mb-1">預計取餐：${order.pickup_time || "儘快取餐"}｜下單時間：${order.created_at || "未提供"}</p>
             ${order.note ? `<p class="mb-2 text-secondary">備註：${order.note}</p>` : ""}
+            ${isReady ? `<div class="pickup-tip">✅ 餐點已備妥，請憑訂單編號 #${orderId} 前往取餐！</div>` : ""}
             <h4 class="h6 fw-bold mt-3">餐點內容</h4>
             <ul class="mb-2">
               ${itemsHtml || "<li>無明細資料</li>"}
@@ -134,6 +194,7 @@
         });
       } catch (error) {
         count.textContent = "查詢失敗";
+        pickupAlertBanner.innerHTML = "";
         list.innerHTML = `<div class="alert alert-danger">${error.message}</div>`;
       }
     }
