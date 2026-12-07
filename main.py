@@ -241,7 +241,126 @@ def create_menu_item(item: MenuItemCreate):
 
 
 from orders import router as orders_router
+import random
+import httpx
 
+
+def _build_fallback_recommendation(items: list[dict]) -> str:
+    if not items:
+        return "今天校園小吃攤位準時開張！快來挑一份喜歡的餐點，避開排隊人潮準時取餐吧～"
+    names = "、".join(f"{item['name']}（${item['price']}）" for item in items[:3])
+    return (
+        f"【今日校園人氣推薦】今天幫你搭出這幾款熱門選擇：{names}！"
+        f"不管是下課趕時間還是想好好吃一頓，現在線上先點好，再到現場取餐最省時～"
+    )
+
+
+async def _call_llm_recommendation(items: list[dict]) -> str | None:
+    menu_text = "、".join(
+        f"{item['name']}（{item['category']}，${item['price']}）" for item in items
+    )
+    prompt = (
+        f"你是校園小吃點餐系統的貼心推薦小幫手。請根據以下今日供應餐點：{menu_text}，"
+        f"用繁體中文寫一段 2～3 句、語氣親切有活力的「今日推薦文案」，"
+        f"提醒同學線上點餐可減少排隊等候，不要使用 markdown 標題或過多表情符號。"
+    )
+
+    # 1. 優先檢查 NVIDIA_API_KEY（OpenAI 相容格式）
+    nvidia_key = os.getenv("NVIDIA_API_KEY", "").strip()
+    if nvidia_key:
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(
+                    "https://integrate.api.nvidia.com/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {nvidia_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.7,
+                        "max_tokens": 180,
+                    },
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = (
+                        data.get("choices", [{}])[0]
+                        .get("message", {})
+                        .get("content", "")
+                        .strip()
+                    )
+                    if content:
+                        return content
+        except Exception:
+            pass
+
+    # 2. 次選檢查 GEMINI_API_KEY
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                    },
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    parts = (
+                        data.get("candidates", [{}])[0]
+                        .get("content", {})
+                        .get("parts", [])
+                    )
+                    content = "".join(p.get("text", "") for p in parts).strip()
+                    if content:
+                        return content
+        except Exception:
+            pass
+
+    return None
+
+
+@app.get("/ai-recommend", summary="取得今日 AI 推薦文案（支援 LLM 與預設保底）")
+async def get_ai_recommendation():
+    conn = sqlite3.connect("shop.db")
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, price, category FROM menu WHERE is_available = 1")
+    all_rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+
+    # 盡量從不同分類各挑 1 道，最多 4 道
+    picked: list[dict] = []
+    seen_categories: set[str] = set()
+    shuffled = all_rows[:]
+    random.shuffle(shuffled)
+    for row in shuffled:
+        cat = row.get("category", "")
+        if cat not in seen_categories:
+            picked.append(row)
+            seen_categories.add(cat)
+        if len(picked) >= 4:
+            break
+
+    llm_text = await _call_llm_recommendation(picked)
+    if llm_text:
+        return {
+            "status": "success",
+            "source": "llm",
+            "items": picked,
+            "recommendation": llm_text,
+        }
+
+    return {
+        "status": "success",
+        "source": "fallback",
+        "items": picked,
+        "recommendation": _build_fallback_recommendation(picked),
+    }
 app.include_router(orders_router)
 
 # 若專案資料夾內有 html 檔，直接掛載根目錄方便從瀏覽器開啟
