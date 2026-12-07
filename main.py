@@ -184,6 +184,25 @@ class MenuItemCreate(BaseModel):
     category: str = "台式"
     is_available: int = 1
 
+class MerchantLogin(BaseModel):
+    password: str
+
+
+@app.post("/merchant/login", summary="商家登入驗證")
+def merchant_login(login: MerchantLogin):
+    correct_password = os.getenv("MERCHANT_PASSWORD", "123456")
+
+    if login.password != correct_password:
+        raise HTTPException(
+            status_code=401,
+            detail="密碼錯誤，請重新輸入"
+        )
+
+    return {
+        "status": "success",
+        "message": "商家登入成功"
+    }
+
 
 @app.get("/menus", summary="列出所有開放中的餐點與價格")
 def get_menus(category: str | None = None):
@@ -239,6 +258,27 @@ def create_menu_item(item: MenuItemCreate):
         },
     }
 
+@app.delete("/menus/{menu_id}", summary="刪除一筆餐點")
+def delete_menu_item(menu_id: int):
+    conn = sqlite3.connect("shop.db")
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT id FROM menu WHERE id = ?", (menu_id,))
+    existing_item = cursor.fetchone()
+
+    if existing_item is None:
+        conn.close()
+        raise HTTPException(status_code=404, detail="找不到這筆餐點")
+
+    cursor.execute("DELETE FROM menu WHERE id = ?", (menu_id,))
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "message": "餐點刪除成功",
+        "data": {"id": menu_id}
+    }
 
 from orders import router as orders_router
 import random

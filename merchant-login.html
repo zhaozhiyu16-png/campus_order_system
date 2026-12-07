@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商家登入</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #f5f7f5;
+    font-family: "Microsoft JhengHei", sans-serif;
+    color: #26332c;
+}
+
+.login-box {
+    width: 90%;
+    max-width: 400px;
+    padding: 35px;
+    background: white;
+    border: 1px solid #e5ebe6;
+    border-radius: 16px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.05);
+}
+
+h1 {
+    text-align: center;
+    color: #287a55;
+    margin-bottom: 10px;
+}
+
+.subtitle {
+    text-align: center;
+    color: #78847c;
+    font-size: 14px;
+    margin-bottom: 30px;
+}
+
+label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #dce5de;
+    border-radius: 9px;
+    font-size: 16px;
+    margin-bottom: 18px;
+}
+
+button {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 9px;
+    background: #287a55;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #206443;
+}
+
+#message {
+    text-align: center;
+    margin-top: 15px;
+    font-size: 14px;
+    color: #d83b3b;
+}
+</style>
+</head>
+
+<body>
+
+<div class="login-box">
+    <h1>商家登入</h1>
+    <p class="subtitle">校園小吃線上點餐系統</p>
+
+    <form id="loginForm">
+        <label for="password">店家密碼</label>
+        <input
+            type="password"
+            id="password"
+            placeholder="請輸入店家密碼"
+            required
+        >
+
+        <button type="submit">登入</button>
+    </form>
+
+    <p id="message"></p>
+</div>
+
+<script>
+document.getElementById("loginForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const password = document.getElementById("password").value;
+    const message = document.getElementById("message");
+
+    message.textContent = "正在驗證...";
+
+    try {
+        const response = await fetch("/merchant/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ password })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "登入失敗");
+        }
+
+        sessionStorage.setItem("merchantLoggedIn", "true");
+
+        window.location.href = "/merchant-orders.html";
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+</script>
+
+</body>
+</html>
