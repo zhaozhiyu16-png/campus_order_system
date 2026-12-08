@@ -16,6 +16,7 @@ class CartItem(BaseModel):
 class OrderRequest(BaseModel):
     student_id: str = Field(..., min_length=1)
     customer_name: str = Field(..., min_length=1)
+    pickup_time: Optional[str] = None
     items: List[CartItem] = Field(..., min_length=1)
 
     @field_validator("student_id", "customer_name")
@@ -45,6 +46,7 @@ def ensure_orders_table(conn: sqlite3.Connection):
             total_price INTEGER NOT NULL,
             status TEXT DEFAULT '待接單',
             estimated_completion_time TEXT,
+            pickup_time TEXT,
             created_at TEXT NOT NULL
         )
     """)
@@ -65,6 +67,8 @@ def ensure_orders_table(conn: sqlite3.Connection):
         cursor.execute("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT '待接單'")
     if "estimated_completion_time" not in columns:
         cursor.execute("ALTER TABLE orders ADD COLUMN estimated_completion_time TEXT")
+    if "pickup_time" not in columns:
+        cursor.execute("ALTER TABLE orders ADD COLUMN pickup_time TEXT")
     conn.commit()
 
 
@@ -102,17 +106,19 @@ def create_order(order: OrderRequest):
 
         # 3. 寫入訂單主檔（包含學號與姓名）
         cursor.execute(
-    """INSERT INTO orders
-    (student_id, customer_name, total_price, status, created_at)
-    VALUES (?, ?, ?, ?, ?)""",
+     """INSERT INTO orders
+    (student_id, customer_name, total_price, status, pickup_time, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)""",
     (
-        order.student_id,
-        order.customer_name,
-        total_price,
-        "待接單",
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    )
-)
+    order.student_id,
+     order.customer_name,
+    total_price,
+    "待接單",
+    order.pickup_time,
+    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    ),
+        )
+
         order_id = cursor.lastrowid
 
         # 4. 寫入訂單明細
@@ -200,6 +206,7 @@ def get_orders(student_id: Optional[str] = None):
                 "status": order["status"],
                 "created_at": order["created_at"],
                 "estimated_completion_time": order["estimated_completion_time"],
+                "pickup_time": order["pickup_time"],
                 "items": [
                     {
                         "item_id": item["item_id"],
