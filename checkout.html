@@ -171,13 +171,23 @@
               </div>
 
               <div class="mb-3">
+                <label for="pickup-date" class="form-label fw-semibold">
+                  預計取餐日期 <span class="required-mark">*</span>
+                </label>
+                <input type="date" class="form-control" id="pickup-date" name="pickup_date" required>
+              </div>
+
+              <div class="mb-3">
                 <label for="pickup-time" class="form-label fw-semibold">預計取餐時間</label>
                 <select class="form-select" id="pickup-time" name="pickup_time">
                   <option value="儘快取餐">儘快取餐</option>
                   <option value="12:00 - 12:15">12:00 - 12:15</option>
                   <option value="12:15 - 12:30">12:15 - 12:30</option>
                   <option value="12:30 - 12:45">12:30 - 12:45</option>
+                  <option value="__custom__">自訂取餐時間</option>
                 </select>
+                <input type="time" class="form-control mt-2 d-none" id="custom-pickup-time"
+                       min="09:00" max="21:00" value="12:10">
               </div>
 
               <div class="mb-4">
@@ -229,7 +239,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
-    const API_BASE = "http://127.0.0.1:8000";
+    const API_BASE = window.location.origin;
     let cartItems = JSON.parse(sessionStorage.getItem("cart") || "[]");
 
     const cartList = document.getElementById("cart-list");
@@ -238,6 +248,33 @@
     const subtotalElement = document.getElementById("subtotal");
     const totalElement = document.getElementById("total");
     const submitButton = document.getElementById("submit-order");
+    const pickupDateInput = document.getElementById("pickup-date");
+    const pickupTimeSelect = document.getElementById("pickup-time");
+    const customPickupTimeInput = document.getElementById("custom-pickup-time");
+
+    function initPickupDate() {
+      const now = new Date();
+      const offsetDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+      const todayStr = offsetDate.toISOString().split("T")[0];
+      pickupDateInput.value = todayStr;
+      pickupDateInput.min = todayStr;
+    }
+
+    function syncCustomTimeVisibility() {
+      const isCustom = pickupTimeSelect.value === "__custom__";
+      customPickupTimeInput.classList.toggle("d-none", !isCustom);
+      customPickupTimeInput.required = isCustom;
+    }
+
+    function getFinalPickupTime() {
+      const datePart = pickupDateInput.value;
+      const timePart = pickupTimeSelect.value === "__custom__"
+        ? customPickupTimeInput.value
+        : pickupTimeSelect.value;
+      return datePart ? `${datePart} ${timePart}` : timePart;
+    }
+
+    pickupTimeSelect.addEventListener("change", syncCustomTimeVisibility);
 
     function formatPrice(price) {
       return "$" + Number(price || 0).toLocaleString("zh-TW");
@@ -339,7 +376,7 @@
       const orderData = {
         student_id: studentId,
         customer_name: studentName,
-        pickup_time: document.getElementById("pickup-time").value,
+        pickup_time: getFinalPickupTime(),
         note: document.getElementById("order-note").value.trim(),
         items: cartItems.map(item => ({
           item_id: Number(item.id),
@@ -394,6 +431,8 @@
       }
     });
 
+    initPickupDate();
+    syncCustomTimeVisibility();
     renderCart();
   </script>
 </body>
